@@ -13,6 +13,10 @@ Take a photo, get a song. Kromatizer reads the colors in a photo and writes a fu
 
 The same photo always produces the same song.
 
+## Export
+
+**Export MP3** renders the whole song offline with Tone.js (no need to play it first) and encodes a 192 kbps stereo MP3 in the browser with [lamejs](https://github.com/zhuker/lamejs). Rendering can take a minute or more depending on the device.
+
 ## Run
 
 Static page, no build step. Open `index.html` or serve the folder (GitHub Pages / Vercel). Audio uses [Tone.js](https://tonejs.github.io/).
