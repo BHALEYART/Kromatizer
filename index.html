@@ -416,6 +416,17 @@ async function play(){
   Tone.Transport.start('+0.05');playing=true;setBtn();
 }
 
+// Minimal single-file .zip (stored, no compression).
+function zip1(name,bytes){
+  const fn=new TextEncoder().encode(name),T=zip1.t||(zip1.t=Array.from({length:256},(_,n)=>{for(let k=0;k<8;k++)n=n&1?0xEDB88320^(n>>>1):n>>>1;return n>>>0}));
+  let crc=-1;for(let i=0;i<bytes.length;i++)crc=T[(crc^bytes[i])&255]^(crc>>>8);crc=(crc^-1)>>>0;
+  const n=bytes.length,L=new DataView(new ArrayBuffer(30)),C=new DataView(new ArrayBuffer(46)),E=new DataView(new ArrayBuffer(22));
+  L.setUint32(0,0x04034b50,true);L.setUint16(4,20,true);L.setUint16(12,33,true);L.setUint32(14,crc,true);L.setUint32(18,n,true);L.setUint32(22,n,true);L.setUint16(26,fn.length,true);
+  C.setUint32(0,0x02014b50,true);C.setUint16(4,20,true);C.setUint16(6,20,true);C.setUint16(14,33,true);C.setUint32(16,crc,true);C.setUint32(20,n,true);C.setUint32(24,n,true);C.setUint16(28,fn.length,true);
+  E.setUint32(0,0x06054b50,true);E.setUint16(8,1,true);E.setUint16(10,1,true);E.setUint32(12,46+fn.length,true);E.setUint32(16,30+fn.length+n,true);
+  return new Blob([L,fn,bytes,C,fn,E],{type:'application/zip'});
+}
+
 // Renders the song offline (faster than real time) and encodes it to MP3 with lamejs.
 let exporting=false;
 async function exportMp3(){
@@ -434,11 +445,18 @@ async function exportMp3(){
       if(i%(N*300)===0){label(`[ ENCODING ${Math.round(i/li.length*100)}% ]`);await new Promise(r=>setTimeout(r))}
     }
     const end=enc.flush();if(end.length)out.push(new Uint8Array(end));
-    const url=URL.createObjectURL(new Blob(out,{type:'audio/mpeg'})),a=document.createElement('a');
-    a.href=url;a.download=`kromatizer-${song.title.toLowerCase().replace(/[^a-z0-9]+/g,'-')}.mp3`;
-    document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
-    label('[ MP3 SAVED ]');$('note').textContent='';
-    if(window.top!==window.self)$('note').textContent='> If no file appeared, this preview window is blocking downloads. Export from the hosted site instead.';
+    const mp3=new Blob(out,{type:'audio/mpeg'}),name=`kromatizer-${song.title.toLowerCase().replace(/[^a-z0-9]+/g,'-')}.mp3`;
+    // Inside the Claude artifact viewer, files go through its downloads capability, which takes .zip but not .mp3.
+    const dl=window.claude&&window.claude.use?await window.claude.use('downloads').catch(()=>null):null;
+    if(dl){
+      try{await dl.save({filename:name.replace(/\.mp3$/,'.zip'),data:zip1(name,new Uint8Array(await mp3.arrayBuffer()))});
+        label('[ SAVED ]');$('note').textContent='> Saved as a .zip (this preview cannot save .mp3 files directly). Unzip it to get the MP3.'}
+      catch(e){label(e&&e.code==='declined'?'[ CANCELLED ]':'[ EXPORT FAILED ]');$('note').textContent=e&&e.code==='declined'?'':'> Saving is not available in this view. Export from the hosted site instead.'}
+    }else{
+      const url=URL.createObjectURL(mp3),a=document.createElement('a');a.href=url;a.download=name;
+      document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
+      label('[ MP3 SAVED ]');$('note').textContent='';
+    }
   }catch(err){console.error(err);label('[ EXPORT FAILED ]');$('note').textContent='> Export failed: '+err.message}
   setTimeout(()=>{exporting=false;btn.disabled=false;label('[ EXPORT MP3 ]')},2500);
 }
